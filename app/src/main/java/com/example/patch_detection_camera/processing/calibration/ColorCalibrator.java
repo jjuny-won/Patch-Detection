@@ -20,6 +20,9 @@ public class ColorCalibrator {
     // Exposure normalization clamps
     // ============================
     // 너무 과한 노출 보정(특히 매우 어두운 환경에서 ref/cur가 크게 튀는 경우) 방지
+    /** false = Exposure + WB only (default since 2026-12-04); true = Exposure + WB + 3x3 CCM (previous behaviour). */
+    public static boolean USE_CCM = false;
+
     private static final double EXP_GAIN_MIN = 0.5;
     private static final double EXP_GAIN_MAX = 2.0;
 
@@ -96,13 +99,20 @@ public class ColorCalibrator {
         // 3) Apply WB to Xexp
         double[][] Xwb = applyWbLinear(Xexp, m.wb);
 
-        // 4) Fit CCM (linear): minimize ||Xwb*A - Yl||^2 + λ||A||^2
-        FitResult fr = fit3x3Linear(Xwb, Yl);
-        if (fr == null || !fr.ok || fr.A == null) {
-            m.error = (fr != null ? fr.error : "fit_null");
-            return m;
+        // 4) CCM: off by default (identity). With only 5 markers the 3x3 fit is unstable:
+        //    leave-one-marker-out ΔE ~30 vs ~8–12 for exposure+WB, and it doubles the spread of the
+        //    same film across photos (analysis 2026-12-04, 분석/2026-12-04_보정개선). Set USE_CCM=true to restore.
+        if (USE_CCM) {
+            // Fit CCM (linear): minimize ||Xwb*A - Yl||^2 + λ||A||^2
+            FitResult fr = fit3x3Linear(Xwb, Yl);
+            if (fr == null || !fr.ok || fr.A == null) {
+                m.error = (fr != null ? fr.error : "fit_null");
+                return m;
+            }
+            m.A = fr.A;
+        } else {
+            m.A = new double[][]{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
         }
-        m.A = fr.A;
         m.ok = true; // applyModelToMarker 가 m.ok 를 체크하므로 먼저 설정
 
         // 5) Evaluate AFTER RMSE in sRGB domain (참고용)

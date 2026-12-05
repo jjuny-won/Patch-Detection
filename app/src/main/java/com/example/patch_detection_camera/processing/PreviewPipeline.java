@@ -4,6 +4,7 @@ import android.util.Log;
 
 import com.example.patch_detection_camera.processing.detection.shape.ShapeDetector;
 import com.example.patch_detection_camera.processing.detection.shape.ShapeDetectorColorFill;
+import com.example.patch_detection_camera.processing.detection.shape.FilmRegionSampler;
 import com.example.patch_detection_camera.processing.detection.shape.ShapeDetectorContrast;
 import com.example.patch_detection_camera.processing.detection.shape.ShapeGeometryClassifier;
 import com.example.patch_detection_camera.processing.detection.strip.ColorMarkerExtractor;
@@ -1227,6 +1228,17 @@ public class PreviewPipeline {
                     hullForMask.release();
                 } else {
                     Imgproc.rectangle(mask, r, new Scalar(255), -1);
+                }
+
+                // Film-pixel sampling (pH triangle only): the detected contour on dark hydrogel often
+                // covers the white gap/halo next to the film; pick the film component near it instead.
+                double[] film = FilmRegionSampler.appliesTo(c.type) ? FilmRegionSampler.sample(rgba, mask, r) : null;
+                if (film != null) {
+                    mask.release();
+                    c.meanR = film[0];
+                    c.meanG = film[1];
+                    c.meanB = film[2];
+                    continue;
                 }
 
                 int erodePx = Math.max(2, (int) Math.round(Math.min(r.width, r.height) * 0.08));
